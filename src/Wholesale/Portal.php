@@ -242,13 +242,23 @@ class Portal {
 		);
 	}
 
-	/** @return array{available: bool, balance: float} Wallet the buyer can pay with in one click. */
+	/**
+	 * @return array{enabled: bool, available: bool, balance: float, topupUrl: string} Wallet for the header and one-click pay.
+	 *         enabled = TeraWallet is on (show balance); available = its gateway can take the order.
+	 */
 	private static function wallet_info() {
-		$available = null !== Checkout::wallet_gateway();
+		$enabled   = Wholesale::is_terawallet_active();
+		$available = $enabled && null !== Checkout::wallet_gateway();
+		$topup     = '';
+		if ( $enabled && function_exists( 'woo_wallet_get_topup_url' ) ) {
+			$topup = (string) woo_wallet_get_topup_url();
+		}
 
 		return array(
+			'enabled'   => $enabled,
 			'available' => $available,
-			'balance'   => $available ? Payments::get_wallet_balance_amount() : 0.0,
+			'balance'   => $enabled ? Payments::get_wallet_balance_amount() : 0.0,
+			'topupUrl'  => $topup,
 		);
 	}
 
@@ -444,6 +454,7 @@ class Portal {
 			'portalTitle' => __( 'Order in bulk', 'licensesender' ),
 			'portalLead' => __( 'Prices drop as you order more. Keys are delivered to your order as soon as it is paid.', 'licensesender' ),
 			'sections' => __( 'Sections', 'licensesender' ),
+			'walletTopup' => __( 'Top up', 'licensesender' ),
 			'searchPlaceholder' => __( 'Search products or SKU…', 'licensesender' ),
 			'clearSearch' => __( 'Clear search', 'licensesender' ),
 			'catalogErrorTitle' => __( 'The catalog could not load', 'licensesender' ),

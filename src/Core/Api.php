@@ -1878,7 +1878,8 @@ class Api {
      * @return array<string, mixed>
      */
     public static function chat_widget_config() {
-        return static::request_chat( 'GET', 'chat/widget' );
+        // guide_proxy=1: this store can serve activation guides on its own address (GuideProxy).
+        return static::request_chat( 'GET', 'chat/widget?guide_proxy=1' );
     }
 
     /**

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Boxes, ChevronLeft, ChevronRight, ClipboardList, History, PackageSearch, Search, Tag, X } from 'lucide-react';
+import { ArrowRight, Boxes, ChevronLeft, ChevronRight, ClipboardList, History, PackageSearch, Search, Tag, Wallet, X } from 'lucide-react';
 import { cn, t } from '../support/lib';
 import { Alert, Button, Card, EmptyState, Input } from '../support/ui';
 import { CatalogRow } from './CatalogRow';
@@ -136,19 +136,40 @@ export function PortalView({ wide }: { wide: boolean }) {
     <div className="space-y-4">
       <header className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
         <div className="bg-gradient-to-br from-brand/[0.09] via-brand/[0.03] to-transparent px-5 py-5 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] font-semibold uppercase tracking-wider text-brand">{t('eyebrow', 'Wholesale')}</span>
-            {group ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[12px] font-medium text-brand">
-                <Tag className="h-3 w-3" />
-                {group.discount > 0 ? t('groupBadgeDiscount', '%s pricing · %s off', group.name, `${group.discount}%`) : t('groupBadge', '%s pricing', group.name)}
-              </span>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[12px] font-semibold uppercase tracking-wider text-brand">{t('eyebrow', 'Wholesale')}</span>
+                {group ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[12px] font-medium text-brand">
+                    <Tag className="h-3 w-3" />
+                    {group.discount > 0 ? t('groupBadgeDiscount', '%s pricing · %s off', group.name, `${group.discount}%`) : t('groupBadge', '%s pricing', group.name)}
+                  </span>
+                ) : null}
+              </div>
+              <h2 className="mt-1.5 text-xl font-semibold tracking-tight text-fg">{t('portalTitle', 'Wholesale catalog')}</h2>
+              <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted">
+                {t('portalLead', 'Volume prices apply automatically. License keys are delivered as soon as payment clears.')}
+              </p>
+            </div>
+            {cfg.wallet?.enabled || cfg.wallet?.available ? (
+              <div className="ml-auto flex shrink-0 flex-col items-end rounded-ctl border border-line/80 bg-surface/80 px-3.5 py-2.5 shadow-sm backdrop-blur-sm">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">
+                  <Wallet className="h-3.5 w-3.5 text-brand" aria-hidden />
+                  {t('walletLabel', 'Wallet balance')}
+                </span>
+                <span className="mt-0.5 text-lg font-semibold tabular-nums tracking-tight text-fg">{money(cfg.wallet.balance)}</span>
+                {cfg.wallet.topupUrl ? (
+                  <a
+                    href={cfg.wallet.topupUrl}
+                    className="mt-1 text-[12px] font-medium text-brand underline-offset-2 hover:underline"
+                  >
+                    {t('walletTopup', 'Top up')}
+                  </a>
+                ) : null}
+              </div>
             ) : null}
           </div>
-          <h2 className="mt-1.5 text-xl font-semibold tracking-tight text-fg">{t('portalTitle', 'Order in bulk')}</h2>
-          <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted">
-            {t('portalLead', 'Prices drop as you order more. Keys are delivered to your order as soon as it is paid.')}
-          </p>
         </div>
 
         <div className={cn('flex gap-3 border-t border-line px-3 py-2.5 sm:px-4', wide ? 'items-center justify-between' : 'flex-col')}>
