@@ -16,6 +16,13 @@ class Shortcodes {
 		add_shortcode( 'ls_support_open', array( __CLASS__, 'render_open' ) );
 		add_shortcode( 'ls_support_manage', array( __CLASS__, 'render_manage' ) );
 
+		// Before caches decide: these URLs carry (or used to carry) per-user HTML.
+		add_action( 'template_redirect', array( __CLASS__, 'maybe_prevent_page_cache' ), 0 );
+		add_filter( 'wp_headers', array( __CLASS__, 'filter_nocache_headers' ) );
+		add_filter( 'flying_press_is_cacheable', array( __CLASS__, 'filter_flying_press_cacheable' ) );
+		add_filter( 'rocket_override_donotcachepage', array( __CLASS__, 'filter_force_donotcachepage' ), 10, 1 );
+
+		add_action( 'wp_ajax_ls_support_session', array( __CLASS__, 'ajax_session' ) );
 		add_action( 'wp_ajax_ls_support_create_ticket', array( __CLASS__, 'ajax_create_ticket' ) );
 		add_action( 'wp_ajax_ls_support_list_tickets', array( __CLASS__, 'ajax_list_tickets' ) );
 		add_action( 'wp_ajax_ls_support_get_conversation', array( __CLASS__, 'ajax_get_conversation' ) );
@@ -28,6 +35,96 @@ class Shortcodes {
 		add_filter( 'woocommerce_login_redirect', array( __CLASS__, 'filter_auth_redirect' ), 10, 2 );
 		add_filter( 'woocommerce_registration_redirect', array( __CLASS__, 'filter_auth_redirect' ) );
 		add_filter( 'option_woocommerce_enable_myaccount_registration', array( __CLASS__, 'enable_support_registration' ) );
+	}
+
+	/**
+	 * True when this request is a support shortcode page or the My Account support endpoint.
+	 * Those responses must never be shared between customers.
+	 */
+	public static function is_private_support_request() {
+		if ( ls_request_page_has_shortcode( array( 'ls_support_open', 'ls_support_manage' ) ) ) {
+			return true;
+		}
+
+		if ( function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( AccountEndpoint::ENDPOINT ) ) {
+			return true;
+		}
+
+		return false;
+	}
+
+	public static function maybe_prevent_page_cache() {
+		if ( self::is_private_support_request() ) {
+			self::prevent_page_cache();
+		}
+	}
+
+	/**
+	 * Tell WordPress and common page caches not to store this response.
+	 */
+	public static function prevent_page_cache() {
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		if ( ! defined( 'DONOTCACHEOBJECT' ) ) {
+			define( 'DONOTCACHEOBJECT', true );
+		}
+		if ( ! defined( 'DONOTCACHEDB' ) ) {
+			define( 'DONOTCACHEDB', true );
+		}
+
+		// LiteSpeed Cache.
+		if ( ! defined( 'LSCACHE_NO_CACHE' ) ) {
+			define( 'LSCACHE_NO_CACHE', true );
+		}
+		do_action( 'litespeed_control_set_nocache', 'licensesender support' );
+
+		nocache_headers();
+
+		if ( ! headers_sent() ) {
+			header( 'Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0' );
+			header( 'Pragma: no-cache' );
+			header( 'Vary: Cookie', false );
+		}
+	}
+
+	/**
+	 * @param array<string, string> $headers
+	 * @return array<string, string>
+	 */
+	public static function filter_nocache_headers( $headers ) {
+		if ( ! self::is_private_support_request() ) {
+			return $headers;
+		}
+
+		$headers['Cache-Control'] = 'private, no-store, no-cache, must-revalidate, max-age=0';
+		$headers['Pragma']        = 'no-cache';
+		$headers['Expires']       = 'Wed, 11 Jan 1984 05:00:00 GMT';
+		$headers['Vary']          = isset( $headers['Vary'] ) && $headers['Vary'] !== ''
+			? $headers['Vary'] . ', Cookie'
+			: 'Cookie';
+
+		return $headers;
+	}
+
+	/**
+	 * FlyingPress: never cache support pages (identity + nonce used to live in the HTML).
+	 *
+	 * @param bool $cacheable
+	 * @return bool
+	 */
+	public static function filter_flying_press_cacheable( $cacheable ) {
+		return self::is_private_support_request() ? false : $cacheable;
+	}
+
+	/**
+	 * WP Rocket: keep DONOTCACHEPAGE in force on support pages.
+	 *
+	 * @param bool $override
+	 * @return bool
+	 */
+	public static function filter_force_donotcachepage( $override ) {
+		return self::is_private_support_request() ? true : $override;
 	}
 
 	public static function render_open( $atts = array() ) {
@@ -113,6 +210,8 @@ class Shortcodes {
 	 * @param array<string, string> $data data-* attributes for the instance.
 	 */
 	private static function render_app( array $data ) {
+		// Shortcode may run after template_redirect; still block caches if headers are open.
+		self::prevent_page_cache();
 		self::enqueue_app();
 
 		// theme="light|dark|auto" on the shortcode wins; otherwise Settings → Design → Colour mode.
@@ -189,10 +288,12 @@ class Shortcodes {
 	}
 
 	/**
+	 * Public boot config only — safe if a page cache still stores the HTML.
+	 * Identity, nonce and orders are loaded by ajax_session() after login cookies apply.
+	 *
 	 * @return array<string, mixed>
 	 */
 	private static function app_config() {
-		$user   = wp_get_current_user();
 		$tokens = class_exists( DesignSystem::class ) ? DesignSystem::resolve_tokens() : array();
 		$limits = Support::get_upload_limits();
 
@@ -214,7 +315,8 @@ class Shortcodes {
 
 		return array(
 			'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
-			'nonce'         => wp_create_nonce( 'ls_support' ),
+			// Filled by ls_support_session so a cached HTML shell cannot leak another customer.
+			'nonce'         => '',
 			'manageUrl'     => Support::get_manage_page_url(),
 			'openUrl'       => Support::get_open_page_url(),
 			'perPage'       => 15,
@@ -222,15 +324,14 @@ class Shortcodes {
 			'radiusCard'    => (string) ( $tokens['radius_card'] ?? '14px' ),
 			'radiusControl' => (string) ( $tokens['radius_ctl'] ?? '10px' ),
 			'user'          => array(
-				'name'  => (string) ( $user->display_name ?: $user->user_login ),
-				'email' => (string) $user->user_email,
+				'name'  => '',
+				'email' => '',
 			),
 			'categories'    => $to_options( Support::get_categories() ),
 			'priorities'    => $to_options( Support::get_priorities() ),
 			'statusFilters' => $to_options( $status_filters ),
 			'sortOptions'   => $to_options( Support::get_sort_options() ),
-			// Logged-out visitors (sign-in screen) get none: customer_id 0 would match guest orders.
-			'orders'        => ( $user->ID && function_exists( 'wc_get_orders' ) ) ? Support::get_customer_orders( $user ) : array(),
+			'orders'        => array(),
 			'limits'        => array(
 				'maxFileMb'  => $limits['max_mb'],
 				'maxFiles'   => $limits['max_files'],
@@ -241,6 +342,70 @@ class Shortcodes {
 			),
 			'i18n'          => self::app_strings(),
 		);
+	}
+
+	/**
+	 * Per-visitor fields that must never sit in a shared page cache.
+	 *
+	 * @return array{nonce: string, user: array{name: string, email: string}, orders: array<int, mixed>}
+	 */
+	private static function session_payload() {
+		$user = wp_get_current_user();
+
+		return array(
+			'nonce'  => wp_create_nonce( 'ls_support' ),
+			'user'   => array(
+				'name'  => (string) ( $user->display_name ?: $user->user_login ),
+				'email' => (string) $user->user_email,
+			),
+			// customer_id 0 would match guest orders — only real accounts get a list.
+			'orders' => ( $user->ID && function_exists( 'wc_get_orders' ) ) ? Support::get_customer_orders( $user ) : array(),
+		);
+	}
+
+	/**
+	 * Fresh nonce + identity for the logged-in visitor (cookie auth). No page nonce required:
+	 * a cached shell cannot supply a valid one for this user.
+	 */
+	public static function ajax_session() {
+		if ( ! is_user_logged_in() ) {
+			wp_send_json_error( array( 'message' => __( 'You must be logged in.', 'licensesender' ) ), 401 );
+		}
+
+		if ( ! self::request_is_same_origin() ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid request origin.', 'licensesender' ) ), 403 );
+		}
+
+		if ( ! Support::is_enabled() ) {
+			wp_send_json_error( array( 'message' => __( 'Support tickets are currently disabled.', 'licensesender' ) ), 403 );
+		}
+
+		nocache_headers();
+		wp_send_json_success( self::session_payload() );
+	}
+
+	/**
+	 * Cookie-authenticated session bootstrap: require same-site Origin/Referer when present.
+	 */
+	private static function request_is_same_origin() {
+		$home = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
+		if ( $home === '' ) {
+			return true;
+		}
+
+		if ( ! empty( $_SERVER['HTTP_ORIGIN'] ) ) {
+			$origin = (string) wp_parse_url( esc_url_raw( wp_unslash( $_SERVER['HTTP_ORIGIN'] ) ), PHP_URL_HOST );
+			return $origin !== '' && strcasecmp( $origin, $home ) === 0;
+		}
+
+		$referer = wp_get_referer();
+		if ( ! is_string( $referer ) || $referer === '' ) {
+			// Some browsers omit Referer; login cookie is still required by wp_ajax_*.
+			return true;
+		}
+
+		$ref_host = (string) wp_parse_url( $referer, PHP_URL_HOST );
+		return $ref_host !== '' && strcasecmp( $ref_host, $home ) === 0;
 	}
 
 	/**

@@ -25,6 +25,7 @@ export interface SupportConfig extends BaseConfig {
   manageUrl: string;
   openUrl: string;
   perPage: number;
+  /** Filled after ls_support_session — never trust a value baked into cached HTML. */
   user: { name: string; email: string };
   categories: Option[];
   priorities: Option[];
@@ -39,6 +40,13 @@ export interface SupportConfig extends BaseConfig {
     maxMessage: number;
     extensions: string[];
   };
+}
+
+/** Per-visitor fields returned by admin-ajax?action=ls_support_session. */
+export interface SupportSession {
+  nonce: string;
+  user: { name: string; email: string };
+  orders: OrderOption[];
 }
 
 export type ThemeMode = 'auto' | 'light' | 'dark';

@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import type { InstanceProps, ThemeMode } from './types';
+import type { InstanceProps, SupportSession, ThemeMode } from './types';
 import css from './styles.css?inline';
 
 function readProps(el: HTMLElement): InstanceProps {
@@ -36,14 +36,67 @@ function mount(host: HTMLElement) {
   createRoot(container).render(<App props={readProps(host)} host={host} />);
 }
 
-function boot() {
+function showBootError(message: string) {
+  document.querySelectorAll<HTMLElement>('.ls-support-app .ls-support-app-loading').forEach((node) => {
+    node.textContent = message;
+  });
+}
+
+/** open/manage mounts need a cookie-authenticated session; the auth gate does not. */
+function pageNeedsSession(): boolean {
+  return Array.from(document.querySelectorAll<HTMLElement>('.ls-support-app')).some(
+    (el) => el.dataset.view === 'open' || el.dataset.view === 'manage',
+  );
+}
+
+async function loadSession(): Promise<void> {
+  const cfg = window.LSSupportApp;
+  if (!cfg) return;
+
+  const body = new FormData();
+  body.append('action', 'ls_support_session');
+
+  const response = await fetch(cfg.ajaxUrl, { method: 'POST', body, credentials: 'same-origin' });
+  let json: { success?: boolean; data?: SupportSession & { message?: string } } | null = null;
+  try {
+    json = await response.json();
+  } catch {
+    json = null;
+  }
+
+  if (!json?.success || !json.data?.nonce) {
+    const message =
+      json?.data && typeof json.data === 'object' && 'message' in json.data && typeof json.data.message === 'string'
+        ? json.data.message
+        : 'Could not start a secure support session. Please reload the page.';
+    throw new Error(message);
+  }
+
+  cfg.nonce = json.data.nonce;
+  cfg.user = json.data.user;
+  cfg.orders = Array.isArray(json.data.orders) ? json.data.orders : [];
+}
+
+async function boot() {
   if (!window.LSSupportApp) return;
+
+  if (pageNeedsSession()) {
+    try {
+      await loadSession();
+    } catch (error) {
+      showBootError(error instanceof Error ? error.message : 'Could not start a secure support session. Please reload the page.');
+      return;
+    }
+  }
+
   window.LSSupportBooted = true;
   document.querySelectorAll<HTMLElement>('.ls-support-app').forEach(mount);
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', boot);
+  document.addEventListener('DOMContentLoaded', () => {
+    void boot();
+  });
 } else {
-  boot();
+  void boot();
 }

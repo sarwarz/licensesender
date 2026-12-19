@@ -10,7 +10,7 @@
  * Plugin Name:       LicenseSender
  * Plugin URI:        https://licensesender.com
  * Description:       Deliver license keys for digital products via your LicenseSender App (on Get Key click).
- * Version:           1.3.8
+ * Version:           1.3.9
  * Author:            LicenseSender
  * Author URI:        https://licensesender.com
  * License:           GPL-2.0+
@@ -19,12 +19,15 @@
  * Domain Path:       /languages
  * Requires Plugins:  woocommerce
  * Requires at least: 6.0
+ * Tested up to:      7.2
  * Requires PHP:      7.4
+ * WC requires at least: 8.0
+ * WC tested up to:   11.4
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'LICENSESENDER_VERSION', '1.3.8' );
+define( 'LICENSESENDER_VERSION', '1.3.9' );
 define( 'LICENSESENDER_FILE', __FILE__ );
 define( 'LICENSESENDER_PATH', plugin_dir_path( __FILE__ ) );
 define( 'LICENSESENDER_URL', plugin_dir_url( __FILE__ ) );
@@ -60,9 +63,13 @@ register_deactivation_hook( __FILE__, array( \LicenseSender\Core\Deactivator::cl
 add_action(
 	'before_woocommerce_init',
 	static function () {
-		if ( class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
-			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', __FILE__, true );
+		if ( ! class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
+			return;
 		}
+
+		// HPOS (custom order tables) and block cart/checkout — delivery hooks use WC CRUD APIs.
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', __FILE__, true );
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', __FILE__, true );
 	}
 );
 

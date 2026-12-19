@@ -2,9 +2,11 @@
 Contributors: licensesender
 Tags: woocommerce, license, digital products, license keys
 Requires at least: 6.0
-Tested up to: 6.8
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.8
+Stable tag: 1.3.9
+WC requires at least: 8.0
+WC tested up to: 11.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -42,6 +44,11 @@ Yes. WooCommerce must be installed and active.
 On the order details page, the thank-you page, and the **My Keys** section in My Account.
 
 == Changelog ==
+
+= 1.3.9 =
+* Stop page caches from storing support pages (FlyingPress / CDN / DONOTCACHEPAGE)
+* Load support identity and nonce after login via AJAX so cached HTML cannot leak another customer
+* Marked compatible with WordPress 7.2 and WooCommerce 11.4 (HPOS + block cart/checkout declarations)
 
 = 1.3.8 =
 * Slim chat settings to enable toggle and widget color only
