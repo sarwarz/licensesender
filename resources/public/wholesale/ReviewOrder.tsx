@@ -36,6 +36,7 @@ export function ReviewOrder({
   const keys = lines.reduce((sum, p) => sum + qty[p.sku], 0);
   const subtotal = lines.reduce((sum, p) => sum + qty[p.sku] * unitPrice(p, qty[p.sku]), 0);
   const wallet = cfg.wallet;
+  // available = gateway can charge the wallet; balance alone is not enough to offer one-click pay.
   const walletCovers = !!wallet?.available && wallet.balance + 0.00001 >= subtotal;
   const [pay, setPay] = useState<Pay>(walletCovers ? 'wallet' : 'gateway');
   const [note, setNote] = useState('');

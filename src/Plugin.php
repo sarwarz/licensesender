@@ -19,6 +19,7 @@ use LicenseSender\Core\I18n;
 use LicenseSender\Core\Loader;
 use LicenseSender\Frontend\Frontend;
 use LicenseSender\Frontend\FrontendActions;
+use LicenseSender\Frontend\GuideProxy;
 use LicenseSender\Licenses\LicenseEmailService;
 use LicenseSender\Licenses\MyKeysEndpoint;
 use LicenseSender\Orders\OrderHandler;
@@ -89,6 +90,7 @@ class Plugin {
 		Assets::class,
 		WholesaleOrdersPage::class,
 		FrontendActions::class,
+		GuideProxy::class,
 	);
 
 	/**

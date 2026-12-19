@@ -71,7 +71,8 @@ export interface WholesaleConfig extends BaseConfig {
   orders?: WsOrder[];
   currency?: WsCurrency;
   billing?: { name: string; company: string; email: string; country: string; editUrl: string };
-  wallet?: { available: boolean; balance: number };
+  /** enabled = show balance; available = can pay this order from the wallet. */
+  wallet?: { enabled?: boolean; available: boolean; balance: number; topupUrl?: string };
   settings?: { perPage: number; lowStock: number; minOrderQty: number; enforceStock: boolean };
 }
 
